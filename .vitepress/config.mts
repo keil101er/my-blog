@@ -13,6 +13,7 @@ export default defineConfig({
   
   // 开启 LaTeX 数学公式支持
   markdown: {
+    image: { lazyLoading: true },
     config: (md) => {
       md.use(mathjax3)
     }

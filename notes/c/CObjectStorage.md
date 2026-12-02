@@ -69,11 +69,11 @@ Person deep_copy(const Person *source)
 
 编译器会按照每种类型的对齐要求在成员之间插入填充字节，并让整个结构体大小满足最大对齐要求。因此，`sizeof(struct)` 不一定等于各成员 `sizeof` 之和，也不能假定不同编译器的布局完全相同。
 
-![结构体成员与填充字节示意图](/images/CStructLayout.png)
+![结构体成员与填充字节示意图](/images/CStructLayout.webp)
 
 访问跨越边界的数据时，处理器可能需要分成多次读取；图中的两次读取示意了这种情况。协议或硬件寄存器布局不能直接依赖 C 结构体的默认填充，应使用明确的字节解析、静态断言和目标平台文档验证。
 
-![一次数据访问被拆成两次读取的示意图](/images/CMemoryReadAlignment.png)
+![一次数据访问被拆成两次读取的示意图](/images/CMemoryReadAlignment.webp)
 
 不要为了“省空间”随意使用未对齐指针或强制类型转换。某些处理器会产生异常，某些处理器虽然允许访问，也可能有性能代价。
 

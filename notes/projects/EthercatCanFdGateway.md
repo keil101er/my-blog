@@ -19,7 +19,7 @@ import EthercatGatewayDataflow from '../../.vitepress/theme/components/EthercatG
 
 项目主控为 HPM6E8Y 八路 CAN FD EtherCAT 网关 V2：主控采用先楫 `HPM6E8Y`（内置 ESC 从站控制器与 8 路 MCAN），相对老的 HPM6E6Y 板支持三口以太网（一进两出）级联，板卡上下两侧引出 `CAN0`～`CAN7` 八路 CAN FD 接口，固件核心采用“主循环 + 中断”的裸机架构。
 
-![HPM6E8Y 八路 CAN FD EtherCAT 网关 V2 实拍](/images/EthercatGatewayV2Board.jpg)
+![HPM6E8Y 八路 CAN FD EtherCAT 网关 V2 实拍](/images/EthercatGatewayV2Board.webp)
 
 仓库原有基线已经具备三口以太网/多模式启动框架、8 路 MCAN 非阻塞收发驱动、SSC 从站协议栈以及 CoE SDO（`0x2300`～`0x2307`）运行时位时序配置能力，但原有 PDO 路径仅面向 8 字节短帧（输出 DLC 超过 8 字节直接截断，接收队列固定 16 帧）。
 
@@ -117,7 +117,7 @@ PDO 中每路每方向固定 10 个槽（140 字节），每槽 14 字节按小�
 
 双板底层验证无误后，将旧板升级为带 DexHand 模拟节点的固件，接入官方上位机 `emcli` 与驱动 `encos_driver` 开展真实工况压测。纯普通电机（8 路 64 台 @ 1000 Hz）很快跑通，但接入灵巧手并做混合压测后，暴露出一系列与主站发送调度、装箱规则及双工带宽上限耦合的问题。
 
-![HPM6E8Y 网关与 DexHand 灵巧手桌面联调现场](/images/EthercatGatewayDexHandDesk.jpg)
+![HPM6E8Y 网关与 DexHand 灵巧手桌面联调现场](/images/EthercatGatewayDexHandDesk.webp)
 
 ### 1. 灵巧手帧格式与单路带宽上限
 
@@ -173,9 +173,9 @@ PDO 中每路每方向固定 10 个槽（140 字节），每槽 14 字节按小�
 | 官方上位机 64 电机压测 | V2（1.1.0）+ 旧板 v15 SIM，`emcli` TUI @ 1000 Hz，35.22 s | **`0 / 2,241,408`（0.00% 丢包）**，`64,001.54 fps` |
 | 官方上位机 8 路满载混合压测 | V2（1.1.0）+ 旧板 v15 DexHand SIM，每路 1 只手 + 6 电机（208 通道，1000 PDO/s 满载），32.46 s | **`160 / 2,236,768`（0.01%）**（每只手 20 关节仅首帧无缓存差 1 帧，稳态 0 丢包），`69,328.03 fps`，DexHand 实测 **`333.31–333.34 Hz`** |
 
-![emcli 八路 64 台模拟电机 1000 Hz Stress 压测结果](/images/EthercatGatewayStress64Motors.png)
+![emcli 八路 64 台模拟电机 1000 Hz Stress 压测结果](/images/EthercatGatewayStress64Motors.webp)
 
-![emcli 八路全满载混合压测（8 只 DexHand + 48 台普通电机，208 通道 @ 1000 Hz）结果](/images/EthercatGatewayStressMixed208.png)
+![emcli 八路全满载混合压测（8 只 DexHand + 48 台普通电机，208 通道 @ 1000 Hz）结果](/images/EthercatGatewayStressMixed208.webp)
 
 ## 相关笔记
 

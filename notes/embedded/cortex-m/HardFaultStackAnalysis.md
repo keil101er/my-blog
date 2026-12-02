@@ -20,13 +20,13 @@ description: 以 Cortex-M3/M4 为例，说明异常栈帧中的 PC 和 LR，以�
 
 **栈帧里的 LR 是异常前代码的 LR；异常进入时硬件写入 LR 的 `EXC_RETURN` 是另一个值。** `EXC_RETURN` 描述异常返回方式，不能把它当成出错代码的返回地址。
 
-![异常栈帧示意图](/images/stack.png)
+![异常栈帧示意图](/images/stack.webp)
 
 ## 先确定使用哪个栈
 
 进入 HardFault 后，读取当前 LR 中的 `EXC_RETURN`，根据其中指示返回栈的位选择被打断代码使用的栈：
 
-![EXC_RETURN](/images/EXCU_RETURN.png)
+![EXC_RETURN](/images/EXCU_RETURN.webp)
 
 - 返回后使用 MSP：从 MSP 指向的位置查找栈帧。
 - 返回后使用 PSP：从 PSP 指向的位置查找栈帧。运行 FreeRTOS 时，任务通常使用 PSP。

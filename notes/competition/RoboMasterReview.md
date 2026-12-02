@@ -56,7 +56,7 @@ description: 从嵌入式入门到机器人赛场，记录一次关于控制、�
 
 刚开始调车时，机器人还没有完全装配好，线束也没有整理。为了理解整车结构，我一边读代码，一边理线，花了大约一周才弄清步兵机器人的复杂走线。
 
-<img src="/images/Robot_image.jpg" alt="早期调试中的步兵机器人" class="blog-img">
+<img src="/images/Robot_image.webp" width="1260" height="1664" loading="lazy" alt="早期调试中的步兵机器人" class="blog-img">
 
 我的第一个完整任务，是让机器人跳上 200 mm 的一级台阶。轮腿机构需要先完成正逆运动学解算，再把末端期望虚拟力映射到 DM-8009 关节电机的力矩输出。那时我还没有把整套 VMC 理顺，只能一边查找论坛和开源资料，一边修改代码、拍摄慢动作视频，再根据机器人姿态调整流程和参数。几天后，机器人已经能够完成“起跳伸腿—空中收腿—落地缓冲”的动作。
 
@@ -70,7 +70,7 @@ description: 从嵌入式入门到机器人赛场，记录一次关于控制、�
 
 这个问题最后没有靠继续改 PID 参数解决。控制算法、执行机构、供电系统和实际工况是一个整体；当软件层面长期无法解释现象时，就要把排查范围扩展到电池、线束和保护策略。
 
-<video src="/video/jump_test.mp4" controls preload="metadata" playsinline class="blog-video"></video>
+<video src="/video/jump_test.mp4" controls preload="none" playsinline class="blog-video"></video>
 
 ### 从“能动”到“可用”
 
@@ -84,7 +84,7 @@ description: 从嵌入式入门到机器人赛场，记录一次关于控制、�
 
 在此基础上，我先用“前馈 + PID”完成快速验证。经过参数调整，5 m 旋转平移靶的命中率大约达到 70%，这是队伍第一版具备上场条件的自瞄方案。
 
-<video src="/video/auto_aim.mp4" controls preload="metadata" playsinline class="blog-video"></video>
+<video src="/video/auto_aim.mp4" controls preload="none" playsinline class="blog-video"></video>
 
 为了继续提升云台表现，我们参考同济大学的开源力控云台，将原有的前馈加 PID 方案进一步改为力矩控制，同时加入重力补偿。后续测试中，Yaw 和 Pitch 轴的稳态追踪误差可以收敛到 0.02 rad 以内。先保留一个能工作的基线，再替换控制环节，调试过程会更容易比较。
 
@@ -106,14 +106,14 @@ description: 从嵌入式入门到机器人赛场，记录一次关于控制、�
 
 为了降低风险，我建议操作手在比赛最后两分钟停止尝试跳跃。机器人的运动和自瞄整体达到了预期，但电池问题仍然限制了最终表现，队伍止步 32 强。虽然这已经创造了队史最多胜场，但距离进入复活赛只差一局，遗憾也因此更加具体。
 
-<video src="/video/competition_video1.mp4" controls preload="metadata" playsinline class="blog-video"></video>
+<video src="/video/competition_video1.mp4" controls preload="none" playsinline class="blog-video"></video>
 
-<video src="/video/competition_video2.mp4" controls preload="metadata" playsinline class="blog-video"></video>
+<video src="/video/competition_video2.mp4" controls preload="none" playsinline class="blog-video"></video>
 
 ## 06 · 写在赛后：复盘与总结
 
 这次比赛期间，我一边负责步兵的嵌入式算法研发，同时和机械、视觉算法组一起完成整机联调。项目最终拿到了 RoboMaster 高校联盟赛 3v3 对抗赛三等奖，以及超级对抗赛东部区域赛和步兵组二等奖。成绩固然重要，但更宝贵的是在过程中积累的经验和教训以及与一群志同道合的伙伴共同奋斗的经历。
 
-<img src="/images/group_photo.jpg" alt="最后一张合照" class="blog-img">
+<img src="/images/group_photo.webp" width="1920" height="1439" loading="lazy" alt="最后一张合照" class="blog-img">
 
 最后放一张和机器人的合照。

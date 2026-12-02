@@ -27,7 +27,7 @@ description: 快速回顾 Core、Drivers、BSP 等模块的职责，以及模块
 
 以 LED 为例：**Drivers 提供 GPIO 操作函数 → Core 初始化引脚 → BSP 封装亮灭及有效电平 → APP 决定什么时候亮。**
 
-![嵌入式软件分层参考图：APP、中间件、操作系统、BSP、Core 与 Drivers](/images/EmbeddedSoftwareArchitecture.png)
+![嵌入式软件分层参考图：APP、中间件、操作系统、BSP、Core 与 Drivers](/images/EmbeddedSoftwareArchitecture.webp)
 
 *图中的 OS 和中间件各有职责，不代表每次调用都必须依次经过所有层。*
 

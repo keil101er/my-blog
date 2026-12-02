@@ -22,7 +22,7 @@ description: 区分局部变量、全局变量、static 变量和动态分配对
 
 ## C语言内存划分
 
-![RamDistribution text](/images/RamDistribution.png)
+![RamDistribution text](/images/RamDistribution.webp)
 
 为什么要分.data段和.bss段？​
 在程序编译的时候，不会给.bss段中的数据分配空间，只是记录数据所需空间的大小。在程序执行的时候，才会给.bss段中的数据分配内存。通过这种方式，可以节省一部分内存空间，进一步缩减可执行程序的大小。

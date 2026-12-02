@@ -20,7 +20,7 @@ description: 区分侵入式调试与非侵入式观察，回顾硬件断点、�
 
 这些操作会改变程序原有的执行时序。调试通信、电机控制等实时任务时，暂停内核还可能引入额外现象。
 
-![Cortex-M3 调试系统](/images/cm3_debug.png)
+![Cortex-M3 调试系统](/images/cm3_debug.webp)
 
 ## 程序运行时能观察什么
 
