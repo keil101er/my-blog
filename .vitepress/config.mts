@@ -118,6 +118,10 @@ export default defineConfig({
           text: '项目实践',
           items: [
             {
+              text: 'EtherCAT 八路 CAN FD 网关',
+              link: '/notes/projects/EthercatCanFdGateway'
+            },
+            {
               text: '轮腿机器人控制',
               link: '/notes/projects/WheelLeggedControlOverview',
               collapsed: true,

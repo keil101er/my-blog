@@ -7,6 +7,8 @@ description: 串起 EtherCAT 帧、WKC、FMMU、SyncManager、CoE 与 PDO 映射
 
 EtherCAT 是一种一主多从的工业以太网技术。理解它，可以先抓住两个问题：**报文中的字节怎样到达从站，以及从站软件怎样知道这些字节代表什么。** 前者由寻址和 ESC 硬件处理，后者由应用层的数据定义与映射约定解决。
 
+周期通信（OP）下，主站会按约定周期持续发送过程数据帧；即使当前没有新控制指令，也会发送空数据或保持帧，用于维持从站看门狗并轮询反馈。
+
 ## 帧怎样经过所有从站
 
 以常见的线型连接为例：
@@ -28,7 +30,7 @@ EtherCAT 是一种一主多从的工业以太网技术。理解它，可以先�
 | ----------- |  -------------  |---------------------- | ----------- |
 | 目的MAC地址(无用)+源MAC地址+类型字段 | 所有子报文长度和 | 子报文头+数据区+子报文尾(WKC计数器) | CRC校验码 |
 |             6B+6B+2B             |      2B       |       10B+N+2B(单个子报文)       |    4B    |
-
+             
 - 类型字段：0x0800为IP协议包，0x0806为ARP协议包，0x88A4才是EtherCAT包。
 - 子报文头：指令+地址+数据长度，指令由寻址方式：AP(位置)、FP(站点)、L(逻辑)+读写方式：WR(只写)、RD(只读)、RW(读写)组合。
 
@@ -42,7 +44,7 @@ EtherCAT 是一种一主多从的工业以太网技术。理解它，可以先�
 | 只写，如 FPWR、LWR | 写成功 | +1 |
 | 读写，如 LRW | 仅读成功 / 仅写成功 / 两者成功 | +1 / +2 / +3 |
 
-因此结合命令和WCK值，**主站可以判断从站是否正常完成读写** 
+因此结合命令和 WKC 值，**主站可以判断从站是否正常完成读写**。
 
 ## 三种常用寻址方式
 
@@ -95,17 +97,7 @@ FMMU 解决“报文中的哪段数据对应 ESC 的哪里”，SM（SyncManager
 
 这种硬件处理可以类比 DMA，但它不会自动把数据送到任意 MCU 全局变量。外置 ESC 场景下，MCU 通常仍需通过 PDI 读写数据，并遵守完整缓冲区访问规则。
 
-## CoE、对象字典与 PDO 映射
-
-### 字节的含义由谁决定
-
-CoE（CANopen over EtherCAT）复用 CANopen 的对象字典和通信机制。对象字典通过 `16 位索引 : 8 位子索引` 标识参数，并描述类型、权限及 PDO 映射能力。
-
-例如在 CiA 402 驱动器中，`0x6040:00` 表示控制字，`0x6064:00` 表示实际位置。具体对象仍需查设备手册；并非所有 EtherCAT 设备都使用 CoE，也不是所有内部变量都必须暴露到对象字典。
-
-从站软件可以用描述表把索引关联到变量指针或访问回调。SDO 写对象时，通常修改的是对应变量或调用相应操作，不是在改描述表中的索引、类型或指针。PDO 映射对象本身也属于可被描述、访问的参数。
-
-### SDO 与 PDO 
+## SDO 与 PDO 
 
 | 对比项 | SDO（服务数据对象） | PDO（过程数据对象） |
 | --- | --- | --- |
@@ -114,9 +106,43 @@ CoE（CANopen over EtherCAT）复用 CANopen 的对象字典和通信机制。�
 | 通道 | 邮箱请求与响应 | 过程数据缓冲区 |
 | MCU 工作 | 解析请求、检查权限、准备响应 | 按确定的布局更新应用数据 |
 
-**RxPDO、TxPDO 以从站为视角**：RxPDO 是从站接收、主站输出；TxPDO 是从站发送、主站输入。
+**RxPDO、TxPDO 以从站为视角**：RxPDO 是从站接收、主站输出；TxPDO 是从站发送、主站输入。output、input 方向是主站的视角。
 
-### 映射表和分配表是两层关系
+## CoE、对象字典与 PDO 映射
+
+### CoE
+
+CoE（CANopen over EtherCAT）复用 CANopen 的对象字典和通信机制。对象字典通过 `16 位索引 : 8 位子索引` 标识参数，并描述类型、权限及 PDO 映射能力。
+
+### 对象字典
+
+对象的结构体定义
+```c
+typedef struct OBJ_ENTRY {
+    struct OBJ_ENTRY *pPrev, *pNext;   // 链表：对象字典就是一条按索引排序的链表
+    UINT16 Index;                      // 16位索引
+    TSDOINFOOBJDESC ObjDesc;           // 对象级信息：数据类型 + 最大子索引 + 对象码(VAR/ARRAY/RECORD)
+    TSDOINFOENTRYDESC *pEntryDesc;     // ← 每个子索引的描述数组,包含{数据类型, 位长, SDO访问权限}
+    UCHAR *pName;                      // 对象名和各子项名（SDO Info 用，主站能显示名字就靠它）
+    void  *pVarPtr;                    // ← 真正存数据的变量，比如 &sRxPDOassign
+    UINT8 (*Read)(...);                // 自定义读回调，NULL 就用默认的按内存读
+    UINT8 (*Write)(...);               // 自定义写回调
+    UINT16 NonVolatileOffset;
+} TOBJECT;
+```
+
+| 对象码 | 子索引怎么理解 |
+|---|---|
+| `VAR`（`0x07`） | 单个变量。`:00` 就是变量的值。 |
+| `ARRAY`（`0x08`） | 同类型元素组成的数组。`:00` 表示元素个数，`:01` 起是各个元素，共用一份类型、位长和权限描述。 |
+| `RECORD`（`0x09`） | 类似 C 的结构体。`:01` 起每个字段有自己的描述，所以不同字段可以有不同的类型、位长和权限。 |
+
+不同作用索引范围：
+1. 0x1000～0x1FFF 通信区：0x1018 设备身份、0x16xx/0x1Axx PDO 映射、0x1C12/0x1C13 SM 分配。
+2. 0x2000～0x5FFF 厂商自定义：你的 0x2300 波特率配置就在这里。
+3. 0x6000～0x6FFF 输入数据、0x7000～0x7FFF 输出数据。
+
+### 映射表和分配表
 
 以一个 RxPDO 携带“16 位控制字 + 32 位目标位置”为例：
 
@@ -128,52 +154,12 @@ CoE（CANopen over EtherCAT）复用 CANopen 的对象字典和通信机制。�
 | `0x1C12:00` | `1` | SM2 分配一个 PDO |
 | `0x1C12:01` | `0x1600` | 使用上述 RxPDO |
 
-这张表表示最终配置，不是逐项写入的执行顺序。映射项的 32 位编码为：
-
+映射项的 32 位编码为：
 ```text
 索引（16 bit） | 子索引（8 bit） | 映射位长（8 bit）
 ```
 
-位长用于确定传输布局和后续偏移，并供设备校验。对象字典虽然有类型信息，映射描述仍需明确占用多少位；不能任意填写与设备规则不符的长度。
-
-RxPDO 映射对象常用 `0x1600～0x17FF`，TxPDO 常用 `0x1A00～0x1BFF`。在本文布局下，`0x1C12` 分配 RxPDO，`0x1C13` 分配 TxPDO；多个 PDO 按分配顺序及各自映射顺序形成过程数据布局。**分配表既选择启用哪些 PDO，也决定顺序。**
-
-从站固件决定支持哪些对象、哪些映射可选或可修改，主站在能力范围内配置。支持重映射时，通常在 PREOP 中先禁用相关分配或清零条目数，再写条目、恢复数量，具体顺序按设备要求执行。固定映射设备不一定接受这些写操作。
-
-配置变更还必须同步更新 SM 长度、FMMU 和主站偏移，不能只改映射表就沿用旧布局。运行中需要调整时，通常退回允许配置的状态后重新建立一致配置。
-
-## SDO 为什么需要后续回复
-
-读取 `0x6064:00` 时，索引位于 子报文 数据区所承载的 CoE 请求中：
-
-```text
-子报文 头：站点地址 + 邮箱缓冲区的 ESC 内部地址
-└─ 数据区
-   └─ Mailbox 头
-      └─ CoE 头
-         └─ SDO 请求：命令、0x6064、0x00 等
-```
-
-外层地址由 ESC 处理，将消息送入邮箱；内层索引由从站 CoE 协议栈解释，定位对象字典数据。**SDO 的对象索引不等于 ESC 的寄存器地址。**
-
-一次典型读取过程是：
-
-1. 主站将请求写入从站接收邮箱。
-2. MCU 读取并解析请求，检查对象和访问权限。
-3. MCU 将结果或 SDO Abort 错误放入发送邮箱。
-4. 主站通过后续 EtherCAT 访问取走响应。
-
-
-## 从上电到 OP：配置从哪里来
-
-| 信息来源 | 主要用途 |
-| --- | --- |
-| ESI XML 文件 | 厂家提供给主站工具的设备描述，包括身份、PDO、邮箱和同步能力等 |
-| 从站 SII，通常存于 EEPROM | 主站在线识别设备、读取基础配置；也可由设备仿真实现 |
-| ESC 寄存器、CoE 在线访问 | 获取硬件能力、当前映射及可访问参数 |
-| 主站工程或程序 | 确定期望设备、周期、控制模式、启用的 PDO 和逻辑地址布局 |
-
-### EtherCAT 状态机
+## EtherCAT 状态机
 
 | 状态 | 可以做什么 | 进入下一阶段前的关键工作 |
 | --- | --- | --- |
@@ -183,6 +169,17 @@ RxPDO 映射对象常用 `0x1600～0x17FF`，TxPDO 常用 `0x1A00～0x1BFF`。�
 | OP | 正常输入、输出过程数据交换 | 持续监测通信与设备状态 |
 
 主站请求状态转换，从站检查条件后确认；请求成功发出不等于状态已经到达。失败时应读取实际 AL 状态和状态码。SAFEOP 的输出行为取决于设备及设置，不能将它等同于功能安全保证。状态与转换条件见 [Beckhoff：EtherCAT State Machine](https://infosys.beckhoff.com/content/1033/ek1322/1036980875.html)。
+
+从站软件（以 SSC 协议栈为例）落地这套状态机时，主站通过写 ESC 的 `AL Control (0x0120)` 发起切换请求，从站 `AL_ControlInd()` 逐项校验后更新 `AL Status (0x0130)` 确认，并调用对应的应用回调：
+
+| 状态转换 | 协议栈检查与标志更新 | 典型应用层回调 |
+| --- | --- | --- |
+| `INIT → PREOP` | 检查 EEPROM 与 SM0/SM1 邮箱配置，置 `bMbxRunning = TRUE` | `APPL_StartMailboxHandler()` |
+| `PREOP → SAFEOP` | 校验 SM2/SM3 长度、FMMU 与同步参数，置 `bEcatInputUpdateRunning = TRUE` | `APPL_StartInputHandler()`（开始采集输入） |
+| `SAFEOP → OP` | 检查周期输出与同步状态，置 `bEcatOutputUpdateRunning = TRUE` | `APPL_StartOutputHandler()`（允许输出执行） |
+| `OP → SAFEOP` | 清除 `bEcatOutputUpdateRunning`，停止输出更新 | `APPL_StopOutputHandler()`（停输出并清缓冲） |
+
+运行在 OP 态时，如果主站超过 SM 看门狗时限仍未刷新输出数据，ESC 看门狗触发超时，从站会自动从 OP 降级回 `SAFEOP` 并调用停止输出回调，防止通信中断后执行器继续保持过时指令。
 
 这里还要区分两种配置路径：修改 `0x1600`、`0x1C12` 等 CoE 对象通常通过 SDO；配置 FMMU、SM 的硬件参数则访问 ESC 寄存器。
 
@@ -217,54 +214,60 @@ RxPDO 映射对象常用 `0x1600～0x17FF`，TxPDO 常用 `0x1A00～0x1BFF`。�
 
 反馈属于哪个采样时刻、相对指令延迟多少周期，取决于同步模式和应用调度。
 
-### 通信快还需要动作同步
+### 动作同步
 
-DC（Distributed Clocks，分布式时钟）用于同步支持该功能的从站本地时钟，并补偿传播延迟和时钟漂移。设备可据此产生 SYNC0/SYNC1 事件，在约定时刻采样或更新输出，而不是单纯依赖帧到达时刻。**SM 保证数据访问一致性，DC 提供共同时间基准。**
+DC（Distributed Clocks，分布式时钟）用于同步支持该功能的从站本地时钟，并补偿传播延迟和时钟漂移。设备可据此产生两路硬件定时脉冲，在全网约定时刻采样或更新输出，而不是单纯依赖报文到达时刻。**SM 保证数据访问一致性，DC 提供共同时间基准。**
 
-SYNC0和SYNC1 是配置产生的定时事件，不等同于“收到一帧”的中断。主站仍需在应用使用数据之前及时送达数据，DC 不会消除 MCU 计算与调度耗时。见 [Beckhoff：Distributed Clocks](https://infosys.beckhoff.com/content/1033/ethercatsystem/2469118347.html)。
+- **SYNC0**：主周期脉冲，用于统一全网各从站执行控制计算或输出更新的时刻；
+- **SYNC1**：可选的辅助脉冲，通常相对 SYNC0 延迟固定偏移或按分频触发，常用于“SYNC0 时刻先输出动作，延后固定时间再由 SYNC1 触发采样并锁存输入”。
 
-## 同步模式
+SYNC0 和 SYNC1 都是 ESC 内部时钟产生的定时事件，不等同于“收到一帧”的中断。主站仍需在脉冲到来之前送达输出数据，DC 不会消除 MCU 计算与调度耗时。见 [Beckhoff：Distributed Clocks](https://infosys.beckhoff.com/content/1033/ethercatsystem/2469118347.html)。
 
-| 同步参数 | 主要决定的时机 | 项目中的工作 |
-|---|---|---|
-| `sSyncManOutPar(0x1c32:01)` | 输出方向的应用处理时机 | 通过 `ECAT_Application()` 处理通信数据 |
-| `sSyncManInPar(0x1c33:01)` | 输入数据的映射／更新时间 | 通过 `PDO_InputMapping()` 将已收到的 CAN 数据写入 ESC，供主站读取 |
+## 同步模式：软件动作与硬件触发源
+
+理解同步模式时，先把从站每个周期要做的三个软件动作拆开，再看它们分别由谁触发：
+
+1. **接收输出（`PDO_OutputMapping`）**：把主站刚写进 ESC（SM2）的新输出搬进 MCU 本地内存；
+2. **执行应用（`ECAT_Application`）**：运行本地控制或协议转发逻辑，并准备新一轮反馈；
+3. **提交输入（`PDO_InputMapping`）**：把准备好的反馈写入 ESC（SM3），供主站下次读取。
+
+主站通过 CoE 对象 `0x1C32:01`（输出方向）和 `0x1C33:01`（输入方向）分别协商同步模式：
 
 ```c
-#define     SYNCTYPE_FREERUN            0x0000
-#define     SYNCTYPE_SM_SYNCHRON        0x0001
-#define     SYNCTYPE_SM2_SYNCHRON       0x0022
-#define     SYNCTYPE_DCSYNC0            0x0002
-#define     SYNCTYPE_DCSYNC1            0x0003
+#define SYNCTYPE_FREERUN      0x0000
+#define SYNCTYPE_SM_SYNCHRON  0x0001
+#define SYNCTYPE_SM2_SYNCHRON 0x0022
+#define SYNCTYPE_DCSYNC0      0x0002
+#define SYNCTYPE_DCSYNC1      0x0003
 ```
-| 设置位置 | 同步类型 | 含义 |
-|---|---|---|
-| 输出参数 `0x1C32:01` | `SM_SYNCHRON` | 输出方向跟随 SM2 输出事件 |
-| 输入参数 `0x1C33:01` | `SM_SYNCHRON` | 输入方向跟随 SM3 输入读取事件 |
-| 输入参数 `0x1C33:01` | `SM2_SYNCHRON` | 输入方向也跟随 SM2 输出事件 |
 
-两个方向的事件可单独配置同步模式
+不同模式下，三个动作对应的触发源如下（以 SSC 协议栈为例）：
 
-- Free Run：从站ECAT_Application和PDO_InputMapping不与接收PDO或者DC触发中断同步
-- SM（同步模式）：ECAT_Application和PDO_InputMapping在接收PDO后同步执行
-- DC（分布式时钟）：在DC触发的定时中断中执行
+| 模式 | `0x1C32 / 0x1C33` | 接收输出 | 执行应用 | 提交输入 |
+| --- | --- | --- | --- | --- |
+| Free Run | 均为 `FREERUN` | `MainLoop()` | `MainLoop()` | `MainLoop()` |
+| SM（双向） | `SM_SYNCHRON` / `SM2_SYNCHRON` | SM2 触发 `PDI_Isr()` | 同次 `PDI_Isr()` | 同次 `PDI_Isr()` |
+| SM（纯输入） | 无 SM2 / `SM_SYNCHRON` | 无 | 按应用配置执行 | SM3 读取触发 `PDI_Isr()` |
+| DC（单脉冲） | 均为 `DCSYNC0` | SM2 触发 `PDI_Isr()` | `Sync0_Isr()` | 同次 `Sync0_Isr()` |
+| DC（双脉冲） | `DCSYNC0` / `DCSYNC1` | SM2 触发 `PDI_Isr()` | `Sync0_Isr()` | `Sync1_Isr()` |
 
+可以按三条脉络记忆：
 
+- **Free Run** 不跟随总线事件，三个动作都在主循环中自转；
+- **SM 同步** 由 ESC 缓冲区事件拉起 `PDI_Isr()` 驱动：双向设备（如网关）在 SM2 收到输出后连续完成收、算、发；纯输入设备没有 SM2 输出，在主站读走 SM3 触发 SM3 事件时准备下一份输入；
+- **DC 同步** 把“收报文”和“执行动作”解耦：`PDI_Isr()` 只把数据搬进内存，真正执行应用和提交输入交由精准的 `SYNC0` / `SYNC1` 定时中断触发。
 
-## SSC(EtherCAT Slave Stack Code)从站协议栈代码
+从站固件可以同时编译支持 SM 与 DC，实际运行时采用哪一种由主站在 `PREOP → SAFEOP` 阶段通过 `0x1C32 / 0x1C33` 与 DC 寄存器配置决定。
 
-负责实现 EtherCAT 从站中通用的软件协议处理部分
+## SSC（EtherCAT Slave Stack Code）从站协议栈
 
-- EtherCAT 状态机（ESM），例如 INIT、PREOP、SAFEOP、OP。
+SSC 负责实现从站通用的软件协议层，将 ESC 寄存器细节与应用业务逻辑隔离：
 
-- 邮箱通信及 CoE、SDO 等协议处理。
+- **状态机与看门狗**：实现 `AL_ControlInd()` 校验、状态切换与超时降级；
+- **邮箱与 CoE / SDO**：处理 SM0/SM1 邮箱收发，将 SDO 请求按索引分发到对象字典，并支持通过 `OBJ_Read` / `OBJ_Write` 挂接自定义读写回调；
+- **PDO 与同步调度**：管理 SM2/SM3 过程数据映射、FMMU 一致性检查以及 SM / DC 中断分发。
 
-- PDO 过程数据的管理和映射。
+应用层只需要实现 `APPL_Start/Stop*Handler`、`APPL_OutputMapping`、`APPL_Application`、`APPL_InputMapping` 等回调，以及按需注册自定义 SDO 对象。
 
-- SyncManager 配置检查及相关管理。
-
-- 分布式时钟（DC）同步的相关软件处理。
-
-- 从站通信异常、看门狗等机制。
-
-[返回：嵌入式学习](/notes/embedded/EmbeddedLearningOverview)
+- [返回：嵌入式学习](/notes/embedded/EmbeddedLearningOverview)
+- [项目实战：EtherCAT 八路 CAN FD 网关长帧 PDO 开发与联调复盘](/notes/projects/EthercatCanFdGateway)

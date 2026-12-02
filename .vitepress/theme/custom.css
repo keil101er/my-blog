@@ -1,3 +1,11 @@
+:root {
+  --vp-layout-max-width: min(1680px, 100vw);
+}
+
+html .VPContent .VPDoc.has-aside .content-container {
+  max-width: 840px;
+}
+
 .blog-video {
   width: 100%;
   max-width: 800px;

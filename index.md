@@ -24,6 +24,9 @@ features:
   - title: 电机控制
     details: FOC、Simulink 代码生成、无感观测与速度环抗扰。
     link: /notes/motor-control/MotorControlAlgorithm
+  - title: EtherCAT_8CAN 网关
+    details: HPM6E8Y CAN FD 长帧 PDO 重组、29 槽紧凑环、临界区保护与实机排障。
+    link: /notes/projects/EthercatCanFdGateway
   - title: 轮腿机器人项目
     details: LQR、VMC、运动学、实时控制与整机调试。
     link: /notes/projects/WheelLeggedControlOverview
